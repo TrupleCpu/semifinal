@@ -3,7 +3,7 @@ from flask_jwt_extended import JWTManager, create_access_token, jwt_required, ge
 from werkzeug.security import generate_password_hash, check_password_hash
 
 from datetime import timedelta
-from models.user_model import User
+from services.auth_service import AuthService
 from extensions import db
 
 auth_bp = Blueprint('auth_bp', __name__)
@@ -16,19 +16,16 @@ def register():
         password = data.get('password')
 
         if not username or not password:
-            return jsonify({'message': 'username/password is empty'}), 400
+            return jsonify({"message": "username/password is empty"}), 400
         
-        if User.query.filter_by(username=username).first():
-            return jsonify({'message': 'Username already exist'}), 400
+        user, error = AuthService.register(username.strip(), password.strip())
+
+        if error:
+            return jsonify({"message": error}), 400
         
-        hashed_password = generate_password_hash(password, method='pbkdf2:sha256')
-
-        new_user = User(username=username, password=hashed_password)
-        db.session.add(new_user)
-        db.session.commit()
-
         return jsonify({
-            'message': "User created successfully"
+            "success": True,
+            "message": "User created successfully"
         }), 201
     
     except Exception as e:
@@ -46,26 +43,17 @@ def login():
         if not username or not password:
             return jsonify({'message': 'username/password is empty'}), 400
         
-        user = User.query.filter_by(username=username).first()
+        result, error = AuthService.login(username.strip(), password.strip())
 
-        if not user:
-            return jsonify({'message': 'User not found'}), 404
-        
-        if user and check_password_hash(user.password, password):
-
-            token = create_access_token(identity=str(user.id))
-            return jsonify({
-                "success": True,
-                "message": "Login Successfull",
-                "username": username,
-                "token": token,
-                
-            })
+        if error:
+            return jsonify({'message': error}), 401
         
         return jsonify({
-            "success": False,
-            "message": "Invalid Credentials"
-        }), 401
+            "success": True,
+            "message": "Login Successful",
+            "username": result["username"],
+            "token": result["token"]
+        }), 200
    except Exception as e:
         return jsonify({'message': str(e)}), 500
 

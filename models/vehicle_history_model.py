@@ -1,5 +1,7 @@
 from extensions import db 
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+
+PH_TIME = timezone(timedelta(hours=8))
 
 class VehicleHistory(db.Model):
     __tablename__ = 'vehicles'
@@ -10,6 +12,5 @@ class VehicleHistory(db.Model):
 
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
 
-    created_at = db.Column(db.DateTime, default=datetime.now(timezone.utc), nullable=False)
-    updated_at = db.Column(db.DateTime, default=datetime.now(timezone.utc),  nullable=False)
-
+    created_at = db.Column(db.DateTime, default=datetime.now(PH_TIME), nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.now(PH_TIME), onupdate=datetime.now(PH_TIME), nullable=False)

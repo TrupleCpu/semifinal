@@ -1,6 +1,7 @@
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from models.vehicle_history_model import VehicleHistory
+from services.vehicle_services import VehicleHistoryService
+from datetime import timezone, timedelta
 from extensions import db
 
 vechicleHistory_bp = Blueprint('vehicle_history_bp', __name__)
@@ -13,20 +14,20 @@ def add():
         data = request.get_json()
         entry = data.get('entry')
         details = data.get('details')
-
         user_id = int(get_jwt_identity())
-        
+
         if not entry or not details:
-            return jsonify({'message': 'Entry or details must be provided'}), 400
-        
-        new_entry = VehicleHistory(maintenance_entry=entry, maintenance_details=details, user_id=user_id)
-        db.session.add(new_entry)
-        db.session.commit()
+            return jsonify({'message': 'Enry and details are required'}), 400
+
+        history, error = VehicleHistoryService.add_history(entry, details, user_id)
+
+        if error:
+            return jsonify({'message': error}), 400
 
         return jsonify({
             'message': 'New maintenance entry added!',
-            'maintenance entry': entry,
-            'details': details
+            'maintenance entry': history.maintenance_entry,
+            'details': history.maintenance_details
         }), 201
     
     except Exception as e:
@@ -38,27 +39,28 @@ def add():
 def view():
     try:
         user_id = int(get_jwt_identity())
+        histories, error = VehicleHistoryService.view_history(user_id)
 
-        histories = VehicleHistory.query.filter_by(user_id=user_id).all()
-
-        if not histories:
-            return jsonify({'message': 'No vehicle history found'}), 404
+        if error:
+            return jsonify({'message': error}), 404
         
-        history_list = []
+        data = []
 
-        for history in histories:
-            history_list.append({
-                'id': history.id,
-                'entry': history.maintenance_entry,
-                'details': history.maintenance_details,
-                'created_at': history.created_at.isoformat(),
-                'updated_at': history.updated_at.isoformat()
+        for h in histories:
+
+
+            data.append({
+                'id': h.id,
+                'entry': h.maintenance_entry,
+                'details': h.maintenance_details,
+                'created_at': h.created_at.isoformat(),
+                'updated_at': h.updated_at.isoformat()
             })
         
         return jsonify({
             'success': True,
             'message': 'Vehicle Maintenance History',
-            'histories': history_list
+            'histories': data
         })
     
     except Exception as e:
@@ -69,15 +71,11 @@ def view():
 def delete(id):
     try:
         user_id = int(get_jwt_identity())
+        deleted, error = VehicleHistoryService.delete_history(id, user_id)
 
-        maintenance_history = VehicleHistory.query.filter_by(id=id, user_id=user_id).first()
-
-        if not maintenance_history:
-            return jsonify({'message': 'entry not found'}), 404
+        if error:
+            return jsonify({'message': error}), 404
         
-        db.session.delete(maintenance_history)
-        db.session.commit()
-
         return jsonify({
             'success': True,
             'message': 'Vehicle history entry deleted'
@@ -92,11 +90,32 @@ def delete(id):
 @jwt_required()
 def update(id):
     try:
-        user_id = int(get_jwt_identity)
+        data = request.get_json()
+        entry = data.get('entry')
+        details = data.get('details')
+        user_id = int(get_jwt_identity())
 
-        maintenance_history = VehicleHistory.query.filter_by(id=id, user_id=user_id).first()
+        history, error = VehicleHistoryService.update_history(id, user_id, entry, details)
 
-        if not maintenance_history:
-            return jsonify({'message': 'entry not found'}), 404
+        if error:
+            return jsonify({'message': error}), 404
         
+
+        return jsonify({
+            'success': True,
+            'message': 'Vehicle maintenance entry updated successfully!',
+             'updated_entry': {
+                'id': history.id,
+                'entry': history.maintenance_entry,
+                'details': history.maintenance_details,
+                'created_at': history.created_at.isoformat(),
+                'updated_at': history.updated_at.isoformat()
+            }
+        }), 200
+    
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'message': str(e)}), 500
+        
+
         
